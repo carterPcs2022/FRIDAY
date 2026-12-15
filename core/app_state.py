@@ -23,6 +23,7 @@ moment server.py switched to a star-import.
 import json
 import logging
 import datetime
+from core.clock import now_local
 import os
 import threading
 from collections import deque
@@ -618,9 +619,9 @@ def safe(text: str) -> str:
 def emergency(prompt: str) -> str:
     p = (prompt or "").lower()
     if "time" in p:
-        return datetime.datetime.now().strftime("%I:%M %p")
+        return now_local().strftime("%I:%M %p")
     if "date" in p:
-        return datetime.datetime.now().strftime("%A, %B %d")
+        return now_local().strftime("%A, %B %d")
     return "I'm here, boss. Systems are limited right now."
 
 

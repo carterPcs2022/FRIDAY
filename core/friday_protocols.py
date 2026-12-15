@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 from datetime import datetime
+from core.clock import now_local
 from enum import Enum
 
 import httpx
@@ -107,8 +108,8 @@ FRIDAY_PROTOCOLS = {
 }
 
 EMERGENCY_RESPONSES = {
-    "time": lambda: f"It's {datetime.now().strftime('%I:%M %p')}.",
-    "date": lambda: datetime.now().strftime("%A, %B %d, %Y."),
+    "time": lambda: f"It's {now_local().strftime('%I:%M %p')}.",
+    "date": lambda: now_local().strftime("%A, %B %d, %Y."),
     "status": lambda: "FRIDAY running in emergency mode. Limited connectivity.",
     "help": lambda: "Emergency mode active. I can answer time, date, and status.",
     "jarvis": lambda: "JARVIS is currently unreachable. I'm covering, boss.",

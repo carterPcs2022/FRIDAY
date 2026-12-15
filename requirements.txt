@@ -20,3 +20,4 @@ argon2-cffi==25.1.0
 # this is what makes the feature real in the one environment that
 # matters. requirements-dev.txt still pins it for local work.
 pytest==9.2.0
+tzdata==2026.6

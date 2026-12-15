@@ -6,6 +6,7 @@ import os
 import time
 import threading
 from datetime import datetime, timedelta, timezone
+from core.clock import now_local
 from pathlib import Path
 
 TASK_FILE = Path("memory/friday_tasks.json")
@@ -165,7 +166,7 @@ class AutonomousAgent:
     # ── Meal reminder ────────────────────────────────────────────────────────
     def _meal_reminder(self):
         """FRIDAY notices when it's mealtime and you haven't mentioned eating."""
-        hour = datetime.now().hour
+        hour = now_local().hour
         MEAL_HOURS = {8: "breakfast", 13: "lunch", 19: "dinner"}
 
         if hour not in MEAL_HOURS:
@@ -229,7 +230,7 @@ class AutonomousAgent:
         """Every Sunday night FRIDAY auto-generates a full weekly review
         (tasks completed/pending, journal entries, habit streaks) and
         sends it."""
-        now = datetime.now()
+        now = now_local()
         if now.weekday() != 6:  # Not Sunday
             return
         if now.hour != 20:  # 8pm
@@ -344,7 +345,7 @@ class AutonomousAgent:
         boss up or buzz his phone overnight — only these two opt in to this
         check, not every monitor, since health/security escalations (Mayday,
         critical health, lockdown alerts) are deliberately never silenced."""
-        hour = datetime.now().hour
+        hour = now_local().hour
         return hour >= 23 or hour < 7
 
     # ── Hydration reminder ───────────────────────────────────────────────────
@@ -352,9 +353,9 @@ class AutonomousAgent:
         """Every ~2 hours between 8am-10pm, nudge about water."""
         if self._is_quiet_hours():
             return
-        hour = datetime.now().hour
+        hour = now_local().hour
         if 8 <= hour <= 22:
-            key = f"hydration_{datetime.now().date()}_{hour // 2}"
+            key = f"hydration_{now_local().date()}_{hour // 2}"
             flag = Path(f"logs/.{key}")
             if not flag.exists():
                 flag.parent.mkdir(parents=True, exist_ok=True)
@@ -366,7 +367,7 @@ class AutonomousAgent:
         """Remind to move roughly every 90 minutes (interval=5400)."""
         if self._is_quiet_hours():
             return
-        key = f"move_{datetime.now().date()}_{datetime.now().hour}"
+        key = f"move_{now_local().date()}_{now_local().hour}"
         flag = Path(f"logs/.{key}")
         if flag.exists():
             return
@@ -502,7 +503,7 @@ class AutonomousAgent:
     # ── Morning emotional check-in ───────────────────────────────────────────
     def _morning_emotional_check(self):
         """Only at 8am, once per day."""
-        if datetime.now().hour != 8:
+        if now_local().hour != 8:
             return
         key = f"emotional_check_{datetime.now().date()}"
         flag = Path(f"logs/.{key}")
