@@ -17,4 +17,4 @@ RUN mkdir -p memory
 # Matches docker-compose.yml, which sets PORT=8000 for the friday service
 EXPOSE 8000
 
-CMD ["python", "server.py"]
+CMD ["sh", "-c", "gunicorn server:app --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 4 --timeout 120"]
