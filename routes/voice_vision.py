@@ -172,6 +172,55 @@ def friday_hud_poll():
     return jsonify({"widgets": drain_widgets()})
 
 
+def _speaker_verification_required() -> bool:
+    """SPEAKER_VERIFICATION=required|off forces the mode. Unset: enforce
+    whenever a Mac Bridge is configured (that's when a voiceprint exists
+    to check against), and skip it when there's no bridge at all, since
+    verification isn't a feature in use there."""
+    mode = (os.environ.get("SPEAKER_VERIFICATION") or "").strip().lower()
+    if mode == "off":
+        return False
+    if mode == "required":
+        return True
+    return bool(os.environ.get("MAC_BRIDGE_URL"))
+
+
+def _speaker_gate(audio_bytes: bytes, filename: str, mimetype: str):
+    """Returns (rejection_dict_or_None, verify_result_or_None)."""
+    required = _speaker_verification_required()
+    mac_url = os.environ.get("MAC_BRIDGE_URL", "")
+
+    if not mac_url:
+        if required:
+            return ({"text": "", "rejected": True,
+                     "reason": "verification_unavailable"}, None)
+        return None, None
+
+    try:
+        import httpx
+        r = httpx.post(
+            f"{mac_url}/voice/verify",
+            files={"audio": (filename, audio_bytes, mimetype)},
+            data={"profile": "default"},
+            headers={"Authorization": f"Bearer {os.environ.get('MAC_BRIDGE_TOKEN', '')}"},
+            timeout=10,
+        )
+        result = r.json()
+    except Exception:
+        if required:
+            return ({"text": "", "rejected": True,
+                     "reason": "verification_unavailable"}, None)
+        return None, None
+
+    verified = result.get("verified") is True
+    if verified and result.get("match") is False:
+        return ({"text": "", "rejected": True, "reason": "voice_mismatch",
+                 "score": result.get("score")}, result)
+    if required and not (verified and result.get("match") is True):
+        return ({"text": "", "rejected": True, "reason": "not_verified"}, result)
+    return None, result
+
+
 @voice_vision_bp.route("/friday/voice/transcribe", methods=["POST"])
 def friday_voice_transcribe():
     """Hands-free command capture: the HUD records after hearing the wake
@@ -187,37 +236,22 @@ def friday_voice_transcribe():
     audio_bytes = audio_file.read()
     filename = audio_file.filename or "audio.webm"
 
-    # Speaker-verify before spending a Groq Whisper call — only skip
-    # transcription on a *confirmed* mismatch (verified=True, match=False);
-    # any other outcome (not enrolled, bridge unreachable, internal error)
-    # fails open exactly like bridge.py's own /voice/verify does.
-    mac_url = os.environ.get("MAC_BRIDGE_URL", "")
-    verify_result = None
-    if mac_url:
-        try:
-            import httpx
-            r = httpx.post(
-                f"{mac_url}/voice/verify",
-                files={"audio": (filename, audio_bytes, audio_file.mimetype or "audio/webm")},
-                data={"profile": "default"},
-                headers={"Authorization": f"Bearer {os.environ.get('MAC_BRIDGE_TOKEN', '')}"},
-                timeout=10,
-            )
-            verify_result = r.json()
-            if verify_result.get("verified") is True and verify_result.get("match") is False:
-                return jsonify({
-                    "text": "", "rejected": True, "reason": "voice_mismatch",
-                    "score": verify_result.get("score"),
-                })
-        except Exception:
-            pass
+    # Speaker-verify before spending a Groq Whisper call. Fails CLOSED when
+    # verification is required: an unreachable bridge, a missing voiceprint
+    # or a bridge error means "no", not "go ahead" -- otherwise anyone's
+    # voice (or a recording) could run commands the moment the bridge
+    # hiccups. See _speaker_verification_required() for when that applies.
+    rejection, verify_result = _speaker_gate(
+        audio_bytes, filename, audio_file.mimetype or "audio/webm")
+    if rejection is not None:
+        return jsonify(rejection)
 
     result = transcribe_audio(audio_bytes, filename=filename)
 
-    # Extra scrutiny for Suit Lockdown specifically: the general check
-    # above only blocks a *confirmed* mismatch and fails open on anything
-    # ambiguous (not enrolled, bridge unreachable, verify error) — the
-    # right default for ordinary commands, but lockdown has no backdoor by
+    # Extra scrutiny for Suit Lockdown specifically: when verification
+    # isn't required (SPEAKER_VERIFICATION=off, or no bridge configured)
+    # the general check above only blocks a *confirmed* mismatch and lets
+    # anything ambiguous through — fine for ordinary commands, but lockdown has no backdoor by
     # design, so a false trigger from ambient/background audio is a real
     # lockout, not just a wrong answer. Require a *positively confirmed*
     # match before a lockdown phrase is even allowed to reach command() as
