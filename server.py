@@ -391,6 +391,7 @@ from core import outcome_verify
 from core import confidence
 from core import dispatch_chain
 import datetime
+from core.clock import now_local
 import functools
 import inspect
 import logging
@@ -718,7 +719,7 @@ def _morning_brief_loop():
     time.sleep(30)  # let the rest of the module finish defining (_push, _log, etc.)
     while True:
         try:
-            now = datetime.datetime.now()
+            now = now_local()
             today = now.date().isoformat()
             if now.hour == _MORNING_BRIEF_HOUR and _last_morning_brief_date != today:
                 _last_morning_brief_date = today

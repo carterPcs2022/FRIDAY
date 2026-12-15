@@ -15,6 +15,7 @@ import re
 import threading
 import httpx
 from datetime import datetime
+from core.clock import now_local
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 ANTHROPIC_KEY = os.getenv("ANTHROPIC_API_KEY", "")
@@ -251,9 +252,9 @@ class FridayBrain:
         q = query.lower().strip()
 
         if any(t in q for t in ["what time", "what's the time"]):
-            return f"It's {datetime.now().strftime('%I:%M %p')}, boss."
+            return f"It's {now_local().strftime('%I:%M %p')}, boss."
         if any(t in q for t in ["what day", "what's the date", "today's date"]):
-            return datetime.now().strftime("%A, %B %d.")
+            return now_local().strftime("%A, %B %d.")
         if any(t in q for t in ["hey friday", "you there", "friday are you", "are you online"]):
             return "Right here, boss."
         if any(t in q for t in ["thank", "thanks"]):

@@ -4,6 +4,7 @@ historically."""
 import json
 from pathlib import Path
 from datetime import datetime
+from core.clock import now_local
 from collections import Counter
 
 VOICE_PROFILE_FILE = Path("memory/voice_profile.json")
@@ -18,7 +19,7 @@ class VoiceMemory:
         from core.emotional_intel import emotional_intel
 
         emotion = emotional_intel.analyze(transcript)
-        hour = datetime.now().hour
+        hour = now_local().hour
         urgency = any(w in transcript.lower() for w in
                      ["now", "urgent", "quick", "help", "emergency"])
 
@@ -42,7 +43,7 @@ class VoiceMemory:
         focused/support) — never coverage, since that mode is meant to be
         set only by actual JARVIS-down coverage logic, not an hourly-
         pattern guess."""
-        hour = datetime.now().hour
+        hour = now_local().hour
         patterns = self._profile.get("hourly_patterns", {}).get(str(hour), [])
         if not patterns:
             return "normal"
@@ -68,7 +69,7 @@ class VoiceMemory:
     def predict_energy_now(self) -> str:
         """One-sentence read on current energy based on the last few
         hours' logged emotional patterns."""
-        hour = datetime.now().hour
+        hour = now_local().hour
         patterns = self._profile.get("hourly_patterns", {})
 
         hour_data = []
