@@ -29,6 +29,7 @@ single-step — friction there works against you, not for you.
 """
 from __future__ import annotations
 import os
+import base64
 import json
 import time
 import secrets
@@ -72,6 +73,43 @@ class ScatterEngine:
         self.shamir = ShamirSharding(self.shards_thresh, self.shards_total)
         self.SCATTER_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._pending: dict[str, dict] = {}
+
+    # ── Manifest persistence ──────────────────────────────────────────────
+    # The shards live on off-box nodes (Turso etc.), but the manifest is
+    # what says which shard is where. Kept only in memory/scatter/ it was
+    # wiped by every redeploy/restart (no disk mounted), leaving shards
+    # that nothing could reassemble. The blob is already encrypted under
+    # the passphrase-derived key, so mirroring it to Turso exposes nothing
+    # new -- same Turso-first / local-fallback pattern as friday_goals.
+
+    _MANIFEST_TABLE = "friday_scatter_manifest"
+    _MANIFEST_KEY = "manifest"
+
+    def _store_manifest(self, blob: bytes) -> None:
+        self.MANIFEST.write_bytes(blob)
+        self.MANIFEST.chmod(0o600)
+        try:
+            from db import turso_http_client as turso
+            if turso.is_configured():
+                turso.ensure_kv_table(self._MANIFEST_TABLE)
+                turso.kv_set(self._MANIFEST_TABLE, self._MANIFEST_KEY,
+                             {"b64": base64.b64encode(blob).decode()})
+        except Exception as e:
+            log.warning("Scatter manifest Turso mirror failed, local copy kept: %s", e)
+
+    def _load_manifest(self) -> Optional[bytes]:
+        try:
+            from db import turso_http_client as turso
+            if turso.is_configured():
+                turso.ensure_kv_table(self._MANIFEST_TABLE)
+                row = turso.kv_get(self._MANIFEST_TABLE, self._MANIFEST_KEY)
+                if row and row.get("b64"):
+                    return base64.b64decode(row["b64"])
+        except Exception as e:
+            log.warning("Scatter manifest Turso read failed, trying local copy: %s", e)
+        if self.MANIFEST.exists():
+            return self.MANIFEST.read_bytes()
+        return None
 
     # ── Two-step confirmation ────────────────────────────────────────────
 
@@ -142,8 +180,7 @@ class ScatterEngine:
         m_key = _derive_key(passphrase, m_salt)
         m_enc = _crypto_encrypt(json.dumps(manifest).encode(), m_key)
         del m_key
-        self.MANIFEST.write_bytes(m_salt + m_enc)
-        self.MANIFEST.chmod(0o600)
+        self._store_manifest(m_salt + m_enc)
 
         ok_count = sum(1 for r in results if r["ok"])
         ok = ok_count >= self.shards_thresh
@@ -157,12 +194,12 @@ class ScatterEngine:
     def reassemble(self, passphrase: str) -> dict:
         if not _CRYPTO_OK:
             return {"ok": False, "error": "cryptography package missing"}
-        if not self.MANIFEST.exists():
+        m_blob = self._load_manifest()
+        if m_blob is None:
             return {"ok": False, "error": "No scatter manifest found. Run scatter first."}
 
         from services import scatter_nodes
 
-        m_blob = self.MANIFEST.read_bytes()
         m_salt = m_blob[:32]
         m_key = _derive_key(passphrase, m_salt)
         try:
@@ -204,7 +241,7 @@ class ScatterEngine:
         from services import scatter_nodes
         nodes = scatter_nodes.get_nodes()
         return {
-            "manifest_exists": self.MANIFEST.exists(),
+            "manifest_exists": self._load_manifest() is not None,
             "shards_total": self.shards_total,
             "threshold": self.shards_thresh,
             "nodes": [{"name": n.name, "available": n.available()} for n in nodes],
