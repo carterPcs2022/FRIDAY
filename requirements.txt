@@ -1,17 +1,17 @@
-flask>=3.0.0
-requests>=2.31.0
-gunicorn>=21.0.0
-anthropic>=0.28.0
-httpx>=0.27.0
-python-dotenv>=1.0.0
-edge-tts>=6.1.0
-psutil>=5.9.0
-twilio>=9.0.0
-pypdf>=6.21.4
-python-docx>=1.1.0
-yfinance>=0.2.37
-cryptography>=50.0.0
-argon2-cffi>=23.1.0
+flask==3.1.3
+requests==2.34.2
+gunicorn==27.0.1
+anthropic==2.21.0
+httpx==0.29.0
+python-dotenv==1.2.4
+edge-tts==7.4.2
+psutil==7.2.2
+twilio==9.14.1
+pypdf==7.4.0
+python-docx==1.2.0
+yfinance==1.8.0
+cryptography==50.0.2
+argon2-cffi==25.1.0
 # Not just a test dependency here: core/self_repair.py runs the real
 # suite to diagnose FRIDAY's own bugs, and render.yaml installs only
 # this file. Without pytest on the deploy, self-repair can never
@@ -19,4 +19,4 @@ argon2-cffi>=23.1.0
 # (confirmed live). The tests/ directory ships with the repo anyway, so
 # this is what makes the feature real in the one environment that
 # matters. requirements-dev.txt still pins it for local work.
-pytest>=8.0.0
+pytest==9.2.0
